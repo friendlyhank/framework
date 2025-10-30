@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenIM 本地缓存 + 分布式缓存系统架构教程</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2c3e50;
+            text-align: center;
+            border-bottom: 3px solid #3498db;
+            padding-bottom: 10px;
+        }
+        h2 {
+            color: #34495e;
+            border-left: 4px solid #3498db;
+            padding-left: 15px;
+            margin-top: 30px;
+        }
+        h3 {
+            color: #2980b9;
+            margin-top: 25px;
+        }
+        .step {
+            background: #ecf0f1;
+            padding: 20px;
+            margin: 15px 0;
+            border-radius: 8px;
+            border-left: 5px solid #3498db;
+        }
+        .step-number {
+            background: #3498db;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            margin-right: 10px;
+        }
+        .code-block {
+            background: #2c3e50;
+            color: #ecf0f1;
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+            margin: 15px 0;
+            font-family: 'Fira Code', 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.6;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            border-left: 4px solid #3498db;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .code-block pre {
+            margin: 0;
+            padding: 0;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        .diagram {
+            text-align: center;
+            margin: 20px 0;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+        .component {
+            display: inline-block;
+            padding: 10px 20px;
+            margin: 5px;
+            border-radius: 5px;
+            font-weight: bold;
+            color: white;
+        }
+        .local-cache { background: #e74c3c; }
+        .redis-cache { background: #e67e22; }
+        .subscription { background: #9b59b6; }
+        .rpc-client { background: #27ae60; }
+        .database { background: #34495e; }
+        .arrow {
+            font-size: 20px;
+            color: #3498db;
+            margin: 0 10px;
+        }
+        .flow-step {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 8px;
+            position: relative;
+        }
+        .flow-step::before {
+            content: counter(step-counter);
+            counter-increment: step-counter;
+            position: absolute;
+            left: -15px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: #2c3e50;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+        .flow-container {
+            counter-reset: step-counter;
+            margin-left: 20px;
+        }
+        .highlight {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .performance-note {
+            background: #d1ecf1;
+            border: 1px solid #bee5eb;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+        }
+        .mermaid {
+            text-align: center;
+            margin: 20px 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #3498db;
+            color: white;
+        }
+        tr:nth-child(even) {
+            background-color: #f2f2f2;
+        }
+        /* 图片/图表放大相关样式 */
+        .zoomable {
+            cursor: zoom-in;
+        }
+        .zoom-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0, 0, 0, 0.75);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+        .zoom-overlay.active {
+            display: flex;
+        }
+        .zoom-content {
+            position: relative;
+            max-width: 90vw;
+            max-height: 90vh;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            background: #fff;
+            border-radius: 8px;
+            padding: 8px;
+        }
+        .zoom-content img,
+        .zoom-content svg {
+            max-width: 90vw;
+            max-height: 90vh;
+        }
+        .zoom-close {
+            position: absolute;
+            top: 10px;
+            right: 16px;
+            color: #fff;
+            font-size: 28px;
+            line-height: 28px;
+            cursor: pointer;
+            user-select: none;
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <h1>OpenIM 本地缓存 + 分布式缓存系统架构教程</h1>
+        
+        <h2>📋 目录</h2>
+        <ul>
+            <li><a href="#overview">1. 系统概述</a></li>
+            <li><a href="#architecture">2. 系统架构图</a></li>
+            <li><a href="#components">3. 核心组件分析</a></li>
+            <li><a href="#execution-flow">4. 执行流程图</a></li>
+            <li><a href="#step-by-step">5. 分步执行流程</a></li>
+            <li><a href="#code-analysis">6. 关键代码分析</a></li>
+            <li><a href="#performance">7. 性能特性分析</a></li>
+            <li><a href="#best-practices">8. 最佳实践</a></li>
+        </ul>
+
+        <h2 id="overview">1. 系统概述</h2>
+        <div class="step">
+            <span class="step-number">1</span>
+            <strong>缓存系统目标</strong>
+            <p>OpenIM采用了多层缓存架构，结合本地缓存和Redis分布式缓存，通过Redis订阅机制实现缓存失效通知，提供高性能的数据访问能力。</p>
+        </div>
+
+        <div class="highlight">
+            <strong>🎯 核心特性：</strong>
+            <ul>
+                <li><strong>多层缓存</strong>：本地LRU缓存 + Redis分布式缓存</li>
+                <li><strong>自动失效</strong>：基于Redis Pub/Sub的缓存失效通知</li>
+                <li><strong>高性能</strong>：减少数据库访问，提升响应速度</li>
+                <li><strong>一致性保证</strong>：分布式环境下的缓存一致性</li>
+            </ul>
+        </div>
+
+        <h2 id="architecture">2. 系统架构图</h2>
+        <div class="diagram">
+            <div class="mermaid">
+graph TB
+    subgraph APP["应用层"]
+        API["API接口层"]
+        RPC["RPC服务层"]
+    end
+    
+    subgraph CACHE["缓存层"]
+        LC1["本地缓存1 GroupLocalCache"]
+        LC2["本地缓存2 UserLocalCache"]
+        LC3["本地缓存3 FriendLocalCache"]
+        LC4["本地缓存4 ConversationLocalCache"]
+    end
+    
+    subgraph REDIS["Redis集群"]
+        RC["Redis缓存 分布式存储"]
+        PS["Redis Pub/Sub 消息订阅"]
+    end
+    
+    subgraph DATA["数据层"]
+        DB[("数据库 MySQL/MongoDB")]
+    end
+    
+    subgraph INVALIDATION["缓存失效机制"]
+        SUB1["订阅器1 subscriberRedisDeleteCache"]
+        SUB2["订阅器2 subscriberRedisDeleteCache"]
+        SUB3["订阅器3 subscriberRedisDeleteCache"]
+        SUB4["订阅器4 subscriberRedisDeleteCache"]
+    end
+    
+    API --> RPC
+    RPC --> LC1
+    RPC --> LC2
+    RPC --> LC3
+    RPC --> LC4
+    
+    LC1 --> RC
+    LC2 --> RC
+    LC3 --> RC
+    LC4 --> RC
+    
+    RC --> DB
+    
+    RC --> PS
+    PS --> SUB1
+    PS --> SUB2
+    PS --> SUB3
+    PS --> SUB4
+    
+    SUB1 -.-> LC1
+    SUB2 -.-> LC2
+    SUB3 -.-> LC3
+    SUB4 -.-> LC4
+    
+    classDef localCache fill:#e74c3c,color:#fff
+    classDef redisCache fill:#e67e22,color:#fff
+    classDef pubsub fill:#9b59b6,color:#fff
+    classDef database fill:#34495e,color:#fff
+    
+    class LC1,LC2,LC3,LC4 localCache
+    class RC redisCache
+    class PS pubsub
+    class DB database
+            </div>
+        </div>
+
+        <h2 id="components">3. 核心组件分析</h2>
+        
+        <h3>3.1 本地缓存组件 (LocalCache)</h3>
+        <div class="step">
+            <span class="step-number">1</span>
+            <strong>LRU缓存实现</strong>
+            <div class="code-block">
+// 本地缓存配置
+type LocalCache struct {
+    Topic         string // Redis订阅主题
+    SlotNum       int    // 缓存槽数量
+    SlotSize      int    // 每个槽的大小
+    SuccessExpire int    // 成功缓存过期时间
+    FailedExpire  int    // 失败缓存过期时间
+}
+
+// 缓存接口定义
+type Cache[V any] interface {
+    Get(ctx context.Context, key string, 
+        fetch func(ctx context.Context) (V, error)) (V, error)
+    GetLink(ctx context.Context, key string, 
+        fetch func(ctx context.Context) (V, error), 
+        link ...string) (V, error)
+    Del(ctx context.Context, key ...string)
+    DelLocal(ctx context.Context, key ...string)
+    Stop()
+}
+            </div>
+        </div>
+
+        <h3>3.2 Redis订阅机制</h3>
+        <div class="step">
+            <span class="step-number">2</span>
+            <strong>缓存失效通知</strong>
+            <div class="code-block">
+// Redis订阅缓存删除函数
+func subscriberRedisDeleteCache(ctx context.Context, 
+    client redis.UniversalClient, 
+    channel string, 
+    del func(ctx context.Context, key ...string)) {
+    
+    for message := range client.Subscribe(ctx, channel).Channel() {
+        log.ZDebug(ctx, "subscriberRedisDeleteCache", 
+            "channel", channel, "payload", message.Payload)
+        
+        var keys []string
+        if err := json.Unmarshal([]byte(message.Payload), &keys); err != nil {
+            log.ZError(ctx, "subscriberRedisDeleteCache json.Unmarshal error", err)
+            continue
+        }
+        if len(keys) == 0 {
+            continue
+        }
+        del(ctx, keys...) // 删除本地缓存
+    }
+}
+            </div>
+        </div>
+
+        <h3>3.3 缓存键管理</h3>
+        <table>
+            <tr>
+                <th>缓存类型</th>
+                <th>键前缀</th>
+                <th>订阅主题</th>
+                <th>示例键</th>
+            </tr>
+            <tr>
+                <td>用户信息</td>
+                <td>USER_INFO:</td>
+                <td>user_cache_topic</td>
+                <td>USER_INFO:user123</td>
+            </tr>
+            <tr>
+                <td>群组信息</td>
+                <td>GROUP_INFO:</td>
+                <td>group_cache_topic</td>
+                <td>GROUP_INFO:group456</td>
+            </tr>
+            <tr>
+                <td>好友关系</td>
+                <td>FRIEND_IDS:</td>
+                <td>friend_cache_topic</td>
+                <td>FRIEND_IDS:user123</td>
+            </tr>
+            <tr>
+                <td>会话信息</td>
+                <td>CONVERSATION:</td>
+                <td>conversation_cache_topic</td>
+                <td>CONVERSATION:user123-conv789</td>
+            </tr>
+        </table>
+
+        <h2 id="execution-flow">4. 执行流程图</h2>
+        <div class="diagram">
+            <div class="mermaid">
+sequenceDiagram
+    participant Client as 客户端
+    participant API as API层
+    participant LC as 本地缓存
+    participant RC as Redis缓存
+    participant DB as 数据库
+    participant PS as Redis PubSub
+    participant SUB as 订阅器
+
+    Note over Client,SUB: 缓存读取流程
+    Client->>API: 1. 请求数据
+    API->>LC: 2. 查询本地缓存
+    
+    alt 本地缓存命中
+        LC-->>API: 3a. 返回缓存数据
+        API-->>Client: 4a. 返回结果
+    else 本地缓存未命中
+        LC->>RC: 3b. 查询Redis缓存
+        
+        alt Redis缓存命中
+            RC-->>LC: 4b. 返回Redis数据
+            LC-->>API: 5b. 存储到本地并返回
+            API-->>Client: 6b. 返回结果
+        else Redis缓存未命中
+            RC->>DB: 4c. 查询数据库
+            DB-->>RC: 5c. 返回数据库数据
+            RC-->>LC: 6c. 存储到Redis并返回
+            LC-->>API: 7c. 存储到本地并返回
+            API-->>Client: 8c. 返回结果
+        end
+    end
+
+    Note over Client,SUB: 缓存失效流程
+    Client->>API: 9. 更新数据请求
+    API->>DB: 10. 更新数据库
+    DB-->>API: 11. 更新成功
+    API->>RC: 12. 删除Redis缓存
+    RC->>PS: 13. 发布失效消息
+    PS->>SUB: 14. 推送失效通知
+    SUB->>LC: 15. 删除本地缓存
+    API-->>Client: 16. 返回更新结果
+            </div>
+        </div>
+    API->>RC: 12. 删除Redis缓存
+    RC->>PS: 13. 发布失效消息
+    PS->>SUB: 14. 推送失效通知
+    SUB->>LC: 15. 删除本地缓存
+    API-->>Client: 16. 返回更新结果
+            </div>
+        </div>
+
+        <h2 id="step-by-step">5. 分步执行流程</h2>
+        
+        <h3>5.1 缓存初始化流程</h3>
+        <div class="flow-container">
+            <div class="flow-step">
+                <strong>系统启动</strong><br>
+                加载缓存配置，包括槽数量、槽大小、过期时间等参数
+            </div>
+            <div class="flow-step">
+                <strong>创建本地缓存</strong><br>
+                初始化LRU缓存实例，设置分片数量和容量限制
+            </div>
+            <div class="flow-step">
+                <strong>建立Redis连接</strong><br>
+                连接Redis集群，准备分布式缓存和订阅功能
+            </div>
+            <div class="flow-step">
+                <strong>启动订阅器</strong><br>
+                启动goroutine监听Redis Pub/Sub消息，处理缓存失效通知
+            </div>
+        </div>
+
+        <h3>5.2 数据读取流程</h3>
+        <div class="flow-container">
+            <div class="flow-step">
+                <strong>接收请求</strong><br>
+                API层接收客户端请求，解析参数并生成缓存键
+            </div>
+            <div class="flow-step">
+                <strong>查询本地缓存</strong><br>
+                使用缓存键在本地LRU缓存中查找数据
+            </div>
+            <div class="flow-step">
+                <strong>本地缓存命中判断</strong><br>
+                如果命中直接返回，否则继续查询Redis缓存
+            </div>
+            <div class="flow-step">
+                <strong>查询Redis缓存</strong><br>
+                在Redis分布式缓存中查找数据
+            </div>
+            <div class="flow-step">
+                <strong>Redis缓存命中判断</strong><br>
+                如果命中则存储到本地缓存并返回，否则查询数据库
+            </div>
+            <div class="flow-step">
+                <strong>查询数据库</strong><br>
+                从MySQL/MongoDB等持久化存储中获取数据
+            </div>
+            <div class="flow-step">
+                <strong>多层缓存存储</strong><br>
+                将数据同时存储到Redis缓存和本地缓存中
+            </div>
+            <div class="flow-step">
+                <strong>返回结果</strong><br>
+                将数据返回给客户端，完成请求处理
+            </div>
+        </div>
+
+        <h3>5.3 缓存失效流程</h3>
+        <div class="flow-container">
+            <div class="flow-step">
+                <strong>数据更新请求</strong><br>
+                接收到数据修改、删除等会影响缓存一致性的操作
+            </div>
+            <div class="flow-step">
+                <strong>更新数据库</strong><br>
+                首先更新持久化存储中的数据，确保数据一致性
+            </div>
+            <div class="flow-step">
+                <strong>标记Redis缓存失效</strong><br>
+                使用rockscache的TagAsDeleted方法标记缓存失效
+            </div>
+            <div class="flow-step">
+                <strong>生成发布键列表</strong><br>
+                根据配置的键前缀过滤需要通知的缓存键
+            </div>
+            <div class="flow-step">
+                <strong>发布失效消息</strong><br>
+                通过Redis Pub/Sub发布缓存失效通知消息
+            </div>
+            <div class="flow-step">
+                <strong>订阅器接收消息</strong><br>
+                各个服务实例的订阅器接收到失效通知
+            </div>
+            <div class="flow-step">
+                <strong>解析失效键列表</strong><br>
+                反序列化消息内容，获取需要删除的缓存键列表
+            </div>
+            <div class="flow-step">
+                <strong>删除本地缓存</strong><br>
+                调用DelLocal方法删除对应的本地缓存项
+            </div>
+        </div>
+
+        <h2 id="code-analysis">6. 关键代码分析</h2>
+        
+        <h3>6.1 GroupLocalCache 实现</h3>
+        <div class="code-block">
+func NewGroupLocalCache(client rpcclient.GroupRpcClient, 
+    cli redis.UniversalClient) *GroupLocalCache {
+    
+    lc := config.Config.LocalCache.Group
+    x := &GroupLocalCache{
+        client: client,
+        local: localcache.New[any](
+            localcache.WithLocalSlotNum(lc.SlotNum),      // 设置缓存槽数量
+            localcache.WithLocalSlotSize(lc.SlotSize),    // 设置每个槽大小
+            localcache.WithLinkSlotNum(lc.SlotNum),       // 设置链接槽数量
+            localcache.WithLocalSuccessTTL(lc.Success()), // 成功缓存TTL
+            localcache.WithLocalFailedTTL(lc.Failed()),   // 失败缓存TTL
+        ),
+    }
+    if lc.Enable() {
+        // 启动Redis订阅器，监听缓存失效消息
+        go subscriberRedisDeleteCache(context.Background(), 
+            cli, lc.Topic, x.local.DelLocal)
+    }
+    return x
+}
+        </div>
+
+        <h3>6.2 缓存获取逻辑</h3>
+        <div class="code-block">
+func (g *GroupLocalCache) GetGroupInfo(ctx context.Context, 
+    groupID string) (val *sdkws.GroupInfo, err error) {
+    
+    return localcache.AnyValue[*sdkws.GroupInfo](
+        g.local.Get(ctx, cachekey.GetGroupInfoKey(groupID), 
+            func(ctx context.Context) (any, error) {
+                // 缓存未命中时的回调函数
+                log.ZDebug(ctx, "GroupLocalCache GetGroupInfo rpc", 
+                    "groupID", groupID)
+                return g.client.GetGroupInfoCache(ctx, groupID) // 调用RPC获取数据
+            }))
+}
+        </div>
+
+        <h3>6.3 缓存失效发布机制</h3>
+        <div class="code-block">
+func (m *metaCacheRedis) ExecDel(ctx context.Context, 
+    distinct ...bool) error {
+    
+    if len(m.keys) > 0 {
+        // 1. 标记Redis缓存失效
+        for _, key := range m.keys {
+            m.rcClient.TagAsDeleted(key)
+        }
+        
+        // 2. 生成需要发布的键列表
+        if pk := getPublishKey(m.topic, m.keys); len(pk) > 0 {
+            data, err := json.Marshal(pk)
+            if err != nil {
+                return err
+            }
+            // 3. 发布缓存失效消息到Redis
+            return m.rdb.Publish(ctx, m.topic, string(data)).Err()
+        }
+    }
+    return nil
+}
+        </div>
+
+        <h2 id="performance">7. 性能特性分析</h2>
+        
+        <div class="performance-note">
+            <h3>🚀 性能优势</h3>
+            <ul>
+                <li><strong>多层缓存</strong>：本地缓存响应时间 < 1ms，Redis缓存 < 10ms</li>
+                <li><strong>减少网络IO</strong>：本地缓存命中率通常在80%以上</li>
+                <li><strong>分片设计</strong>：通过槽位分片减少锁竞争</li>
+                <li><strong>异步失效</strong>：缓存失效通知不阻塞主流程</li>
+            </ul>
+        </div>
+
+        <h3>7.1 缓存命中率分析</h3>
+        <table>
+            <tr>
+                <th>缓存层级</th>
+                <th>平均响应时间</th>
+                <th>典型命中率</th>
+                <th>容量限制</th>
+            </tr>
+            <tr>
+                <td>本地LRU缓存</td>
+                <td>&lt; 1ms</td>
+                <td>80-90%</td>
+                <td>SlotNum × SlotSize</td>
+            </tr>
+            <tr>
+                <td>Redis分布式缓存</td>
+                <td>1-10ms</td>
+                <td>95-99%</td>
+                <td>内存限制</td>
+            </tr>
+            <tr>
+                <td>数据库查询</td>
+                <td>10-100ms</td>
+                <td>1-5%</td>
+                <td>无限制</td>
+            </tr>
+        </table>
+
+        <h3>7.2 内存使用优化</h3>
+        <div class="step">
+            <span class="step-number">1</span>
+            <strong>LRU淘汰策略</strong>
+            <p>当缓存达到容量限制时，自动淘汰最近最少使用的数据项，保持内存使用在合理范围内。</p>
+        </div>
+
+        <div class="step">
+            <span class="step-number">2</span>
+            <strong>分片减少竞争</strong>
+            <p>通过多个缓存槽分片，减少并发访问时的锁竞争，提升多线程性能。</p>
+        </div>
+
+        <h2 id="best-practices">8. 最佳实践</h2>
+        
+        <h3>8.1 配置优化建议</h3>
+        <div class="highlight">
+            <strong>📝 配置参数调优：</strong>
+            <ul>
+                <li><strong>SlotNum</strong>：建议设置为CPU核心数的2-4倍</li>
+                <li><strong>SlotSize</strong>：根据内存大小和数据特征调整，通常1000-10000</li>
+                <li><strong>SuccessExpire</strong>：成功缓存TTL建议5-30分钟</li>
+                <li><strong>FailedExpire</strong>：失败缓存TTL建议1-5分钟</li>
+            </ul>
+        </div>
+
+        <h3>8.2 监控和调试</h3>
+        <div class="step">
+            <span class="step-number">1</span>
+            <strong>缓存命中率监控</strong>
+            <p>定期监控各层缓存的命中率，优化缓存策略和容量配置。</p>
+        </div>
+
+        <div class="step">
+            <span class="step-number">2</span>
+            <strong>失效通知延迟监控</strong>
+            <p>监控Redis Pub/Sub消息的传播延迟，确保缓存一致性。</p>
+        </div>
+
+        <h3>8.3 故障处理</h3>
+        <div class="performance-note">
+            <h4>🛠️ 常见问题处理：</h4>
+            <ul>
+                <li><strong>Redis连接失败</strong>：本地缓存继续工作，但失去分布式一致性</li>
+                <li><strong>订阅消息丢失</strong>：可能导致短期缓存不一致，依赖TTL自动过期</li>
+                <li><strong>内存溢出</strong>：调整SlotSize参数，启用更激进的LRU淘汰</li>
+                <li><strong>缓存雪崩</strong>：设置随机TTL，避免大量缓存同时过期</li>
+            </ul>
+        </div>
+
+        <h2>🎯 总结</h2>
+        <div class="highlight">
+            <p>OpenIM的缓存系统通过<strong>本地LRU缓存</strong>和<strong>Redis分布式缓存</strong>的组合，配合<strong>Redis Pub/Sub订阅机制</strong>实现了高性能、高一致性的缓存解决方案。该架构在保证数据一致性的同时，显著提升了系统的响应速度和并发处理能力。</p>
+        </div>
+
+        <div class="step">
+            <span class="step-number">✅</span>
+            <strong>关键收益</strong>
+            <ul>
+                <li>响应时间减少80-90%</li>
+                <li>数据库负载降低95%以上</li>
+                <li>支持水平扩展</li>
+                <li>保证最终一致性</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        mermaid.initialize({
+            startOnLoad: true,
+            theme: 'default',
+            themeVariables: {
+                fontFamily: '"Segoe UI", Tahoma, Geneva, Verdana, sans-serif'
+            },
+            flowchart: {
+                useMaxWidth: true,
+                htmlLabels: true,
+                curve: 'basis'
+            },
+            sequence: {
+                useMaxWidth: true,
+                wrap: true,
+                actorMargin: 50,
+                width: 150,
+                height: 65,
+                boxMargin: 10,
+                boxTextMargin: 5,
+                noteMargin: 10,
+                messageMargin: 35
+            },
+            gantt: {
+                useMaxWidth: true
+            }
+        });
+        // 图片与Mermaid图表点击放大
+        (function initImageZoom() {
+            function createOverlay() {
+                const overlay = document.createElement('div');
+                overlay.id = 'zoom-overlay';
+                overlay.className = 'zoom-overlay';
+                const content = document.createElement('div');
+                content.className = 'zoom-content';
+                const close = document.createElement('div');
+                close.className = 'zoom-close';
+                close.setAttribute('aria-label', '关闭');
+                close.textContent = '×';
+                overlay.appendChild(content);
+                overlay.appendChild(close);
+                document.body.appendChild(overlay);
+                return { overlay, content, close };
+            }
+
+            const { overlay, content, close } = createOverlay();
+
+            function openWithNode(node) {
+                content.innerHTML = '';
+                const clone = node.cloneNode(true);
+                // 统一光标提示
+                if (clone.style) {
+                    clone.style.cursor = 'default';
+                }
+                content.appendChild(clone);
+                overlay.classList.add('active');
+            }
+
+            function closeOverlay() {
+                overlay.classList.remove('active');
+                content.innerHTML = '';
+            }
+
+            close.addEventListener('click', closeOverlay);
+            overlay.addEventListener('click', function (e) {
+                if (e.target === overlay) {
+                    closeOverlay();
+                }
+            });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') {
+                    closeOverlay();
+                }
+            });
+
+            function attachImgZoom() {
+                document.querySelectorAll('img').forEach(function (img) {
+                    img.classList.add('zoomable');
+                    img.addEventListener('click', function () {
+                        openWithNode(img);
+                    });
+                });
+            }
+
+            function attachMermaidSvgZoom() {
+                document.querySelectorAll('.mermaid svg').forEach(function (svg) {
+                    svg.style.cursor = 'zoom-in';
+                    svg.addEventListener('click', function () {
+                        openWithNode(svg);
+                    });
+                });
+            }
+
+            function init() {
+                attachImgZoom();
+                attachMermaidSvgZoom();
+            }
+
+            if (document.readyState === 'complete' || document.readyState === 'interactive') {
+                setTimeout(init, 0);
+            } else {
+                window.addEventListener('DOMContentLoaded', init);
+            }
+        })();
+    </script>
+</body>
+</html>
